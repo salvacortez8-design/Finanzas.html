@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0f17" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Finanzas" />
+  <title>Control de Finanzas y Ahorro</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            surface: '#0b0f17',
+            card: '#111827',
+            cardAlt: '#161f32',
+            borderDark: '#1f2937',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      background-color: #0b0f17;
+      color: #f3f4f6;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      padding-bottom: env(safe-area-inset-bottom);
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* Evita zoom automático molesto en iOS al enfocar inputs */
+    input, select, button {
+      font-size: 16px;
+    }
+    @media (min-width: 640px) {
+      input, select, button {
+        font-size: 0.875rem;
+      }
+    }
+    /* Scrollbar estilizado para tema oscuro */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  </style>
+</head>
+<body class="min-h-screen bg-surface text-gray-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+  <!-- Contenedor de notificación (reemplazo de alert) -->
+  <div id="toast" role="status" aria-live="polite" class="fixed bottom-5 right-5 left-5 sm:left-auto z-50 hidden max-w-sm rounded-xl border border-emerald-500/40 bg-slate-900/95 px-4 py-3 text-sm text-emerald-200 shadow-2xl backdrop-blur"></div>
+
+  <!-- Input oculto para importar respaldo JSON -->
+  <input type="file" id="importFileInput" accept="application/json,.json" class="hidden" />
+
+  <div class="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8 space-y-5 sm:space-y-6">
+    <!-- Encabezado -->
+    <header class="flex flex-col gap-4 rounded-2xl border border-borderDark bg-card p-4 sm:p-5 shadow-xl md:flex-row md:items-center md:justify-between">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold text-lg">$</span>
+          <h1 class="text-xl font-bold tracking-tight text-white sm:text-2xl">Panel de Finanzas y Ahorro</h1>
+        </div>
+        <p class="mt-1.5 text-xs text-slate-400 sm:text-sm">
+          Inicio automático en <span id="currentMonthLabel" class="font-semibold text-emerald-400"></span> · Reglas de bonos, teléfono (hasta feb 2028) y proyección a 25 años.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+          <label for="monthSelector" class="text-xs font-medium text-slate-300 shrink-0">Mes activo:</label>
+          <input type="month" id="monthSelector" class="w-full sm:w-auto rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-white focus:border-emerald-500 focus:outline-none" />
+        </div>
+
+        <button id="exportJsonBtn" type="button" class="flex-1 sm:flex-initial rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20">
+          Exportar JSON
+        </button>
+
+        <button id="importJsonBtn" type="button" class="flex-1 sm:flex-initial rounded-xl border border-sky-500/30 bg-sky-500/10 px-3.5 py-2.5 text-xs font-semibold text-sky-300 transition hover:bg-sky-500/20">
+          Importar JSON
+        </button>
+
+        <button id="resetDemoBtn" type="button" class="w-full sm:w-auto rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20">
+          Reiniciar datos
+        </button>
+      </div>
+    </header>
+
+    <!-- Aviso útil para instalación móvil y respaldo -->
+    <div class="rounded-2xl border border-slate-800 bg-cardAlt/80 px-4 py-3 text-xs text-slate-300 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+      <span>
+        <strong class="text-emerald-400">Consejo móvil:</strong> Ábrelo en Safari/Chrome y usa <em>Agregar a inicio</em>. Para pasar datos entre PC y teléfono, usa <strong>Exportar / Importar JSON</strong>.
+      </span>
+      <span id="lastBackupLabel" class="text-[11px] text-slate-400 shrink-0">Guardado local activo</span>
+    </div>
+
+    <!-- KPIs principales -->
+    <section class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4 sm:gap-4">
+      <div class="rounded-2xl border border-borderDark bg-card p-4 shadow-lg">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Total saldo en cuenta</p>
+        <p id="kpiAccountTotal" class="mt-2 text-2xl font-extrabold text-white">$0.00</p>
+        <p id="kpiAccountBreakdown" class="mt-1 text-xs text-slate-400">Salario + reserva + extras</p>
+      </div>
+
+      <div class="rounded-2xl border border-borderDark bg-card p-4 shadow-lg">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Total pagado en gastos</p>
+        <p id="kpiPaidExpenses" class="mt-2 text-2xl font-extrabold text-amber-400">$0.00</p>
+        <p id="kpiPendingExpenses" class="mt-1 text-xs text-slate-400">Pendiente: $0.00</p>
+      </div>
+
+      <div class="rounded-2xl border border-borderDark bg-card p-4 shadow-lg">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Saldo total de ahorro</p>
+        <p id="kpiSavingsTotal" class="mt-2 text-2xl font-extrabold text-emerald-400">$0.00</p>
+        <p id="kpiSavingsMetaHint" class="mt-1 text-xs text-slate-400">Meta anual calculada</p>
+      </div>
+
+      <div class="rounded-2xl border border-borderDark bg-card p-4 shadow-lg">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Disponible tras gastos y ahorro</p>
+        <p id="kpiRemaining" class="mt-2 text-2xl font-extrabold text-sky-400">$0.00</p>
+        <p class="mt-1 text-xs text-slate-400">Saldo cuenta - gastos - ahorro</p>
+      </div>
+    </section>
+
+    <!-- Fila 1: Ingresos, reserva y bonos automáticos -->
+    <section class="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:gap-6">
+      <!-- Salario, reserva y saldo -->
+      <div class="rounded-2xl border border-borderDark bg-card p-4 sm:p-5 shadow-lg space-y-4">
+        <h2 class="text-base font-bold text-white flex items-center justify-between">
+          <span>Salario y saldo en cuenta</span>
+          <span class="rounded-lg bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">Base $752</span>
+        </h2>
+
+        <div>
+          <label for="salaryInput" class="block text-xs font-medium text-slate-300 mb-1">Salario mensual (ajustable)</label>
+          <input type="number" step="0.01" inputmode="decimal" id="salaryInput" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-white focus:border-emerald-500 focus:outline-none" />
+        </div>
+
+        <div>
+          <label for="reserveInput" class="block text-xs font-medium text-slate-300 mb-1">Reserva del mes anterior</label>
+          <input type="number" step="0.01" inputmode="decimal" id="reserveInput" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-white focus:border-emerald-500 focus:outline-none" />
+        </div>
+
+        <div class="rounded-xl border border-slate-800 bg-cardAlt p-3 space-y-1.5 text-xs">
+          <div class="flex justify-between text-slate-300">
+            <span>Bonos automáticos del mes:</span>
+            <span id="autoBonusTotalLabel" class="font-semibold text-emerald-300">$0.00</span>
+          </div>
+          <div id="autoBonusDetail" class="text-[11px] text-slate-400">Sin bonos especiales este mes.</div>
+        </div>
+      </div>
+
+      <!-- Ingresos extra -->
+      <div class="rounded-2xl border border-borderDark bg-card p-4 sm:p-5 shadow-lg space-y-4">
+        <h2 class="text-base font-bold text-white">Ingresos extra del mes</h2>
+        <form id="extraIncomeForm" class="space-y-3">
+          <div>
+            <label for="incomeDesc" class="block text-xs font-medium text-slate-300 mb-1">Concepto</label>
+            <input type="text" id="incomeDesc" required placeholder="Ej. Freelance, venta, reembolso" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-white focus:border-emerald-500 focus:outline-none" />
+          </div>
+          <div>
+            <label for="incomeAmount" class="block text-xs font-medium text-slate-300 mb-1">Monto ($)</label>
+            <input type="number" step="0.01" min="0.01" inputmode="decimal" id="incomeAmount" required placeholder="0.00" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-white focus:border-emerald-500 focus:outline-none" />
+          </div>
+          <button type="submit" class="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-500">
+            + Agregar ingreso extra
+          </button>
+        </form>
+        <ul id="extraIncomeList" class="max-h-36 overflow-y-auto space-y-2 text-xs"></ul>
+      </div>
+
+      <!-- Ahorro mensual y retiro -->
+      <div class="rounded-2xl border border-borderDark bg-card p-4 sm:p-5 shadow-lg space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-bold text-white">Registro de ahorro</h2>
+          <span id="savingsRuleBadge" class="rounded-lg bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">$75 base</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="savingsTargetInput" class="block text-xs font-medium text-slate-300 mb-1">Aporte esperado mes</label>
+            <input type="number" step="0.01" inputmode="decimal" id="savingsTargetInput" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-white focus:border-emerald-500 focus:outline-none" />
+          </div>
+          <div>
+            <label for="savingsActualInput" class="block text-xs font-medium text-slate-300 mb-1">Monto a depositar</label>
+            <input type="number" step="0.01" min="0" inputmode="decimal" id="savingsActualInput" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-white focus:border-emerald-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <label class="flex items-center gap-3 rounded-xl border border-slate-800 bg-cardAlt px-3 py-3 text-xs text-slate-200 cursor-pointer">
+          <input type="checkbox" id="savingsDepositedCheck" class="h-5 w-5 rounded border-slate-600 bg-slate-900 text-emerald-500 focus:ring-emerald-500" />
+          <span>Ya deposité el ahorro de este mes en mi cuenta</span>
+        </label>
+
+        <div class="rounded-xl border border-slate-800 bg-cardAlt p-3 text-xs space-y-1">
+          <div class="flex justify-between">
+            <span class="text-slate-400">Meta anual ajustada:</span>
+            <span id="annualTargetLabel" class="font-bold text-white">$0.00</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-400">Diferencia / redistribución:</span>
+            <span id="redistributionLabel" class="font-semibold text-emerald-300">$0.00</span>
+          </div>
+        </div>
+
+        <!-- Retiro de emergencia -->
+        <form id="withdrawForm" class="flex gap-2 pt-1">
+          <input type="number" step="0.01" min="0.01" inputmode="decimal" id="withdrawAmount" placeholder="Retirar de ahorro ($)" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-white focus:border-rose-500 focus:outline-none" />
+          <button type="submit" class="shrink-0 rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/25">
+            Retirar
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Gastos del mes -->
+    <section class="rounded-2xl border border-borderDark bg-card p-4 sm:p-5 shadow-lg space-y-4">
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 class="text-base font-bold text-white">Gastos del mes</h2>
+          <p class="text-xs text-slate-400">Incluye automáticamente la cuota del teléfono ($121.63) hasta febrero de 2028. Marca el check para descontar como pagado.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="rounded-lg bg-amber-500/15 px-2.5 py-1 font-semibold text-amber-300">Pagado: <strong id="expensesPaidInline">$0.00</strong></span>
+          <span class="rounded-lg bg-slate-800 px-2.5 py-1 font-semibold text-slate-300">Pendiente: <strong id="expensesPendingInline">$0.00</strong></span>
+        </div>
+      </div>
+
+      <form id="expenseForm" class="grid grid-cols-1 gap-3 sm:grid-cols-12">
+        <input type="text" id="expenseName" required placeholder="Nombre del gasto (Ej. Luz, comida, internet)" class="sm:col-span-6 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-white focus:border-emerald-500 focus:outline-none" />
+        <input type="number" step="0.01" min="0.01" inputmode="decimal" id="expenseAmount" required placeholder="Monto ($)" class="sm:col-span-3 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-white focus:border-emerald-500 focus:outline-none" />
+        <button type="submit" class="sm:col-span-3 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-500">
+          + Agregar gasto
+        </button>
+      </form>
+
+      <div class="overflow-x-auto -mx-2 px-2 sm:mx-0 sm:px-0">
+        <table class="w-full min-w-[460px] text-left text-sm">
+          <thead>
+            <tr class="border-b border-slate-800 text-xs uppercase text-slate-400">
+              <th class="py-2.5 pr-3">Estado</th>
+              <th class="py-2.5 px-3">Concepto</th>
+              <th class="py-2.5 px-3 text-right">Monto</th>
+              <th class="py-2.5 pl-3 text-right">Acción</th>
+            </tr>
+          </thead>
+          <tbody id="expensesTableBody" class="divide-y divide-slate-800/70"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Gráfica anual de crecimiento de ahorro + Resumen de meses -->
+    <section class="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6">
+      <!-- Gráfica anual SVG -->
+      <div class="lg:col-span-7 rounded-2xl border border-borderDark bg-card p-4 sm:p-5 shadow-lg space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-white">Gráfica anual de ahorro (año activo)</h2>
+            <p class="text-xs text-slate-400">Crecimiento acumulado según depósitos registrados y retiros.</p>
+          </div>
+          <span id="chartYearLabel" class="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-bold text-emerald-400 shrink-0"></span>
+        </div>
+        <div class="w-full overflow-x-auto">
+          <svg id="annualChart" viewBox="0 0 700 280" class="w-full min-w-[520px] h-auto rounded-xl bg-slate-950/70 border border-slate-800/80 p-2"></svg>
+        </div>
+      </div>
+
+      <!-- Meses resumidos -->
+      <div class="lg:col-span-5 rounded-2xl border border-borderDark bg-card p-4 sm:p-5 shadow-lg space-y-4">
+        <div>
+          <h2 class="text-base font-bold text-white">Meses resumidos del año</h2>
+          <p class="text-xs text-slate-400">Toca cualquier mes para ver el detalle de ingresos, gastos y ahorro.</p>
+        </div>
+        <div id="monthsGrid" class="grid grid-cols-3 gap-2"></div>
+        <div id="monthSummaryDetail" class="rounded-xl border border-slate-800 bg-cardAlt p-3.5 text-xs text-slate-300 space-y-1.5">
+          <p class="font-semibold text-white">Selecciona un mes para inspeccionar</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Proyección de ahorro hasta 25 años -->
+    <section class="rounded-2xl border border-borderDark bg-card p-4 sm:p-5 shadow-lg space-y-4">
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 class="text-base font-bold text-white">Proyección de ahorro (hasta 25 años)</h2>
+          <p class="text-xs text-slate-400">
+            Calculada con reglas automáticas: $75/mes (y $175/mes desde marzo 2028), bonos trimestrales ($260), enero ($100), aguinaldo octubre ($240), más ajustes y retiros registrados.
+          </p>
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+          <label for="projectionYears" class="text-slate-300">Horizonte:</label>
+          <select id="projectionYears" class="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white focus:border-emerald-500 focus:outline-none">
+            <option value="5">5 años</option>
+            <option value="10">10 años</option>
+            <option value="15">15 años</option>
+            <option value="20">20 años</option>
+            <option value="25" selected>25 años</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto max-h-80">
+        <table class="w-full min-w-[420px] text-left text-xs">
+          <thead class="sticky top-0 bg-slate-900 text-slate-300 uppercase border-b border-slate-800">
+            <tr>
+              <th class="py-2.5 px-3">Año</th>
+              <th class="py-2.5 px-3 text-right">Aporte estimado año</th>
+              <th class="py-2.5 px-3 text-right">Retiros acumulados</th>
+              <th class="py-2.5 px-3 text-right">Saldo proyectado</th>
+            </tr>
+          </thead>
+          <tbody id="projectionBody" class="divide-y divide-slate-800/70"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // =========================================================================
+    // CONSTANTES Y REGLAS DE NEGOCIO
+    // =========================================================================
+    const STORAGE_KEY = 'finanzas_ahorro_v1';
+    const BASE_SALARY = 752;
+    const PHONE_INSTALLMENT = 121.63;
+    const PHONE_END_KEY = '2028-02';
+    const PHONE_RAISE_START_KEY = '2028-03';
+    const MONTH_NAMES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+    function formatMoney(val) {
+      return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(val || 0));
+    }
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `fixed bottom-5 right-5 left-5 sm:left-auto z-50 max-w-sm rounded-xl border px-4 py-3 text-sm shadow-2xl backdrop-blur ${
+        isError
+          ? 'border-rose-500/40 bg-slate-900/95 text-rose-200'
+          : 'border-emerald-500/40 bg-slate-900/95 text-emerald-200'
+      }`;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add('hidden'), 3400);
+    }
+
+    function getCurrentMonthKey() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function compareYM(a, b) {
+      return a.localeCompare(b);
+    }
+
+    function getAutoBonusForMonth(monthKey) {
+      const month = Number(monthKey.split('-')[1]);
+      let bonusIncome = 0;
+      let bonusSavings = 0;
+      const notes = [];
+
+      if (month % 3 === 0) {
+        bonusIncome += 400;
+        bonusSavings += 260;
+        notes.push('Bono trimestral: $400 ($260 a ahorro)');
+      }
+      if (month === 1) {
+        bonusIncome += 200;
+        bonusSavings += 100;
+        notes.push('Bono enero: $200 ($100 a ahorro)');
+      }
+      if (month === 10) {
+        bonusSavings += 240;
+        notes.push('Aguinaldo octubre: $240 a ahorro');
+      }
+      return { bonusIncome, bonusSavings, notes };
+    }
+
+    function getBaseMonthlySavings(monthKey) {
+      const base = compareYM(monthKey, PHONE_RAISE_START_KEY) >= 0 ? 175 : 75;
+      const { bonusSavings } = getAutoBonusForMonth(monthKey);
+      return base + bonusSavings;
+    }
+
+    function hasPhoneInstallment(monthKey) {
+      return compareYM(monthKey, PHONE_END_KEY) <= 0;
+    }
+
+    // =========================================================================
+    // ESTADO PERSISTENTE Y RESPALDO JSON
+    // =========================================================================
+    function createInitialState() {
+      const startKey = getCurrentMonthKey();
+      return {
+        activeMonth: startKey,
+        selectedSummaryMonth: Number(startKey.split('-')[1]) - 1,
+        withdrawals: [],
+        months: {}
+      };
+    }
+
+    function normalizeState(parsed) {
+      return {
+        activeMonth: typeof parsed?.activeMonth === 'string' ? parsed.activeMonth : getCurrentMonthKey(),
+        selectedSummaryMonth: typeof parsed?.selectedSummaryMonth === 'number' ? parsed.selectedSummaryMonth : new Date().getMonth(),
+        withdrawals: Array.isArray(parsed?.withdrawals) ? parsed.withdrawals : [],
+        months: parsed?.months && typeof parsed.months === 'object' ? parsed.months : {}
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createInitialState();
+        return normalizeState(JSON.parse(raw));
+      } catch (err) {
+        console.error('Error cargando estado:', err);
+        return createInitialState();
+      }
+    }
+
+    let state = loadState();
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        document.getElementById('lastBackupLabel').textContent = `Guardado local · ${now}`;
+      } catch (err) {
+        console.error('Error guardando estado:', err);
+        showToast('No se pudo guardar en el almacenamiento local.', true);
+      }
+    }
+
+    function exportBackupJson() {
+      try {
+        const payload = {
+          app: 'finanzas_ahorro',
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          data: state
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `finanzas-respaldo-${getCurrentMonthKey()}.json`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        showToast('Respaldo JSON descargado.');
+      } catch (err) {
+        console.error('Error al exportar:', err);
+        showToast('No se pudo exportar el respaldo.', true);
+      }
+    }
+
+    function importBackupJson(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || '{}'));
+          const candidate = parsed?.data && typeof parsed.data === 'object' ? parsed.data : parsed;
+          if (!candidate || typeof candidate.months !== 'object') {
+            showToast('El archivo JSON no tiene un formato válido.', true);
+            return;
+          }
+          state = normalizeState(candidate);
+          saveState();
+          renderAll();
+          showToast('Respaldo importado correctamente.');
+        } catch (err) {
+          console.error('Error al importar:', err);
+          showToast('Error al leer el archivo JSON.', true);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function ensureMonthData(monthKey) {
+      if (!state.months[monthKey]) {
+        const targetSavings = getBaseMonthlySavings(monthKey);
+        const expenses = [];
+        if (hasPhoneInstallment(monthKey)) {
+          expenses.push({
+            id: `phone-${monthKey}`,
+            name: 'Cuota teléfono (18 cuotas · hasta feb 2028)',
+            amount: PHONE_INSTALLMENT,
+            paid: false,
+            locked: true
+          });
+        }
+        state.months[monthKey] = {
+          salary: BASE_SALARY,
+          reserve: 0,
+          extraIncomes: [],
+          expenses,
+          savingsTarget: targetSavings,
+          savingsActual: targetSavings,
+          savingsDeposited: false
+        };
+      }
+      return state.months[monthKey];
+    }
+
+    // =========================================================================
+    // CÁLCULOS
+    // =========================================================================
+    function computeAnnualSavingsTarget(year) {
+      let total = 0;
+      for (let m = 1; m <= 12; m++) {
+        const key = `${year}-${String(m).padStart(2, '0')}`;
+        const mData = state.months[key];
+        total += mData ? Number(mData.savingsTarget || 0) : getBaseMonthlySavings(key);
+      }
+      return total;
+    }
+
+    function computeTotalSavingsBalance() {
+      let depositedSum = 0;
+      Object.values(state.months).forEach((m) => {
+        if (m.savingsDeposited) depositedSum += Number(m.savingsActual || 0);
+      });
+      const withdrawnSum = state.withdrawals.reduce((acc, w) => acc + Number(w.amount || 0), 0);
+      return Math.max(0, depositedSum - withdrawnSum);
+    }
+
+    function computeProjection(yearsCount) {
+      const startYear = Number(state.activeMonth.split('-')[0]);
+      const startMonthIndex = Number(state.activeMonth.split('-')[1]);
+      const currentBalance = computeTotalSavingsBalance();
+      const totalWithdrawnSoFar = state.withdrawals.reduce((acc, w) => acc + Number(w.amount || 0), 0);
+
+      let deltaSum = 0;
+      let deltaCount = 0;
+      Object.entries(state.months).forEach(([key, m]) => {
+        if (m.savingsDeposited) {
+          deltaSum += Number(m.savingsActual || 0) - getBaseMonthlySavings(key);
+          deltaCount += 1;
+        }
+      });
+      const avgMonthlyDelta = deltaCount > 0 ? deltaSum / deltaCount : 0;
+
+      const rows = [];
+      let accum = currentBalance;
+
+      for (let i = 1; i <= yearsCount; i++) {
+        const y = startYear + i - 1;
+        let yearContribution = 0;
+        for (let m = 1; m <= 12; m++) {
+          const key = `${y}-${String(m).padStart(2, '0')}`;
+          if (i === 1 && m < startMonthIndex) continue;
+
+          const existing = state.months[key];
+          if (existing && existing.savingsDeposited) {
+            yearContribution += Number(existing.savingsActual || 0);
+          } else {
+            yearContribution += Math.max(0, getBaseMonthlySavings(key) + avgMonthlyDelta);
+          }
+        }
+
+        if (i > 1) accum += yearContribution;
+        rows.push({
+          year: y,
+          contribution: yearContribution,
+          withdrawals: totalWithdrawnSoFar,
+          balance: Math.max(0, accum)
+        });
+      }
+      return rows;
+    }
+
+    // =========================================================================
+    // RENDERIZADO
+    // =========================================================================
+    function renderAll() {
+      const monthKey = state.activeMonth;
+      const mData = ensureMonthData(monthKey);
+      const [yearStr, monthStr] = monthKey.split('-');
+      const year = Number(yearStr);
+      const monthNum = Number(monthStr);
+
+      document.getElementById('monthSelector').value = monthKey;
+      document.getElementById('currentMonthLabel').textContent = `${MONTH_NAMES[monthNum - 1]} ${year}`;
+      document.getElementById('chartYearLabel').textContent = `Año ${year}`;
+
+      const { bonusIncome, bonusSavings, notes } = getAutoBonusForMonth(monthKey);
+      document.getElementById('autoBonusTotalLabel').textContent = `${formatMoney(bonusIncome)} (ahorro: ${formatMoney(bonusSavings)})`;
+      document.getElementById('autoBonusDetail').textContent = notes.length ? notes.join(' · ') : 'Sin bonos especiales este mes.';
+
+      const baseSavings = compareYM(monthKey, PHONE_RAISE_START_KEY) >= 0 ? 175 : 75;
+      document.getElementById('savingsRuleBadge').textContent = `$${baseSavings} base${bonusSavings ? ` + $${bonusSavings}` : ''}`;
+
+      document.getElementById('salaryInput').value = mData.salary;
+      document.getElementById('reserveInput').value = mData.reserve;
+      document.getElementById('savingsTargetInput').value = mData.savingsTarget;
+      document.getElementById('savingsActualInput').value = mData.savingsActual;
+      document.getElementById('savingsDepositedCheck').checked = Boolean(mData.savingsDeposited);
+
+      const extraSum = mData.extraIncomes.reduce((s, item) => s + Number(item.amount || 0), 0);
+      const extraList = document.getElementById('extraIncomeList');
+      extraList.innerHTML = mData.extraIncomes.length
+        ? mData.extraIncomes.map((item) => `
+            <li class="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2">
+              <span class="text-slate-200 truncate pr-2">${escapeHtml(item.name)}</span>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="font-semibold text-emerald-400">+${formatMoney(item.amount)}</span>
+                <button type="button" onclick="deleteExtraIncome('${item.id}')" class="px-1.5 text-rose-400 hover:text-rose-300">✕</button>
+              </div>
+            </li>
+          `).join('')
+        : '<li class="text-slate-500 italic">Sin ingresos extra registrados.</li>';
+
+      const paidExpenses = mData.expenses.filter((e) => e.paid).reduce((s, e) => s + Number(e.amount || 0), 0);
+      const pendingExpenses = mData.expenses.filter((e) => !e.paid).reduce((s, e) => s + Number(e.amount || 0), 0);
+
+      const tbody = document.getElementById('expensesTableBody');
+      tbody.innerHTML = mData.expenses.map((exp) => `
+        <tr class="hover:bg-slate-900/40">
+          <td class="py-3 pr-3">
+            <label class="inline-flex items-center gap-2 cursor-pointer text-xs">
+              <input type="checkbox" ${exp.paid ? 'checked' : ''} onchange="toggleExpensePaid('${exp.id}')" class="h-5 w-5 rounded border-slate-600 bg-slate-900 text-emerald-500" />
+              <span class="${exp.paid ? 'text-emerald-400 font-medium' : 'text-amber-300'}">${exp.paid ? 'Pagado' : 'Pendiente'}</span>
+            </label>
+          </td>
+          <td class="py-3 px-3 text-slate-200">
+            ${escapeHtml(exp.name)}
+            ${exp.locked ? '<span class="ml-1.5 rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-300">Auto</span>' : ''}
+          </td>
+          <td class="py-3 px-3 text-right font-semibold text-white">${formatMoney(exp.amount)}</td>
+          <td class="py-3 pl-3 text-right">
+            ${exp.locked
+              ? '<span class="text-[11px] text-slate-500">Fijo</span>'
+              : `<button type="button" onclick="deleteExpense('${exp.id}')" class="text-xs text-rose-400 hover:text-rose-300 py-1 px-2">Eliminar</button>`}
+          </td>
+        </tr>
+      `).join('');
+
+      const accountTotal = Number(mData.salary || 0) + Number(mData.reserve || 0) + extraSum + bonusIncome;
+      const savingsApplied = mData.savingsDeposited ? Number(mData.savingsActual || 0) : 0;
+      const remaining = accountTotal - paidExpenses - savingsApplied;
+      const savingsBalance = computeTotalSavingsBalance();
+      const annualTarget = computeAnnualSavingsTarget(year);
+      const diff = Number(mData.savingsActual || 0) - Number(mData.savingsTarget || 0);
+
+      document.getElementById('kpiAccountTotal').textContent = formatMoney(accountTotal);
+      document.getElementById('kpiAccountBreakdown').textContent = `Salario ${formatMoney(mData.salary)} + Reserva ${formatMoney(mData.reserve)} + Extras ${formatMoney(extraSum + bonusIncome)}`;
+      document.getElementById('kpiPaidExpenses').textContent = formatMoney(paidExpenses);
+      document.getElementById('kpiPendingExpenses').textContent = `Pendiente: ${formatMoney(pendingExpenses)}`;
+      document.getElementById('kpiSavingsTotal').textContent = formatMoney(savingsBalance);
+      document.getElementById('kpiSavingsMetaHint').textContent = `Meta anual ${year}: ${formatMoney(annualTarget)}`;
+      document.getElementById('kpiRemaining').textContent = formatMoney(remaining);
+
+      document.getElementById('expensesPaidInline').textContent = formatMoney(paidExpenses);
+      document.getElementById('expensesPendingInline').textContent = formatMoney(pendingExpenses);
+
+      document.getElementById('annualTargetLabel').textContent = formatMoney(annualTarget);
+      const diffEl = document.getElementById('redistributionLabel');
+      if (diff < 0) {
+        const monthsLeft = Math.max(1, 12 - monthNum);
+        const perMonth = Math.abs(diff) / monthsLeft;
+        diffEl.className = 'font-semibold text-amber-300';
+        diffEl.textContent = `Faltan ${formatMoney(Math.abs(diff))} (~${formatMoney(perMonth)}/mes en ${monthsLeft} meses)`;
+      } else if (diff > 0) {
+        diffEl.className = 'font-semibold text-emerald-400';
+        diffEl.textContent = `Extra +${formatMoney(diff)} sumado a meta anual`;
+      } else {
+        diffEl.className = 'font-semibold text-slate-300';
+        diffEl.textContent = 'Al día con la meta';
+      }
+
+      renderMonthsGrid(year);
+      renderAnnualChart(year);
+      renderProjection();
+      saveState();
+    }
+
+    function renderMonthsGrid(year) {
+      const grid = document.getElementById('monthsGrid');
+      const selectedIdx = state.selectedSummaryMonth;
+
+      grid.innerHTML = MONTH_NAMES.map((name, idx) => {
+        const key = `${year}-${String(idx + 1).padStart(2, '0')}`;
+        const m = state.months[key];
+        const active = idx === selectedIdx;
+        const hasData = Boolean(m);
+        return `
+          <button type="button" onclick="selectSummaryMonth(${idx})"
+            class="rounded-xl border px-2.5 py-2.5 text-left transition ${
+              active
+                ? 'border-emerald-500 bg-emerald-500/15 text-white'
+                : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700'
+            }">
+            <div class="text-xs font-bold">${name}</div>
+            <div class="text-[10px] ${hasData ? 'text-emerald-400' : 'text-slate-500'}">${hasData ? 'Registrado' : 'Sin registro'}</div>
+          </button>
+        `;
+      }).join('');
+
+      const detailBox = document.getElementById('monthSummaryDetail');
+      const selKey = `${year}-${String(selectedIdx + 1).padStart(2, '0')}`;
+      const selData = state.months[selKey];
+
+      if (!selData) {
+        detailBox.innerHTML = `<p class="font-semibold text-white">${MONTH_NAMES[selectedIdx]} ${year}</p><p class="text-slate-400">Aún no hay movimientos guardados en este mes.</p>`;
+        return;
+      }
+
+      const extra = selData.extraIncomes.reduce((s, i) => s + Number(i.amount || 0), 0);
+      const paid = selData.expenses.filter((e) => e.paid).reduce((s, e) => s + Number(e.amount || 0), 0);
+      const { bonusIncome } = getAutoBonusForMonth(selKey);
+      const totalIn = Number(selData.salary || 0) + Number(selData.reserve || 0) + extra + bonusIncome;
+
+      detailBox.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-white">${MONTH_NAMES[selectedIdx]} ${year}</span>
+          <span class="text-[11px] ${selData.savingsDeposited ? 'text-emerald-400' : 'text-amber-300'}">${selData.savingsDeposited ? 'Ahorro depositado' : 'Ahorro pendiente'}</span>
+        </div>
+        <div class="flex justify-between"><span>Ingresos totales:</span><span class="text-emerald-400 font-semibold">${formatMoney(totalIn)}</span></div>
+        <div class="flex justify-between"><span>Gastos pagados:</span><span class="text-amber-300 font-semibold">${formatMoney(paid)}</span></div>
+        <div class="flex justify-between"><span>Ahorro del mes:</span><span class="text-sky-300 font-semibold">${formatMoney(selData.savingsActual)}</span></div>
+      `;
+    }
+
+    function renderAnnualChart(year) {
+      const svg = document.getElementById('annualChart');
+      const values = [];
+      let running = 0;
+
+      for (let m = 1; m <= 12; m++) {
+        const key = `${year}-${String(m).padStart(2, '0')}`;
+        const data = state.months[key];
+        const withdrawn = state.withdrawals
+          .filter((w) => w.monthKey === key)
+          .reduce((s, w) => s + Number(w.amount || 0), 0);
+
+        if (data && data.savingsDeposited) running += Number(data.savingsActual || 0);
+        running = Math.max(0, running - withdrawn);
+        values.push(running);
+      }
+
+      const maxVal = Math.max(100, ...values);
+      const width = 700, height = 280, padLeft = 64, padRight = 24, padTop = 24, padBottom = 42;
+      const plotW = width - padLeft - padRight, plotH = height - padTop - padBottom;
+
+      const points = values.map((v, idx) => ({
+        x: padLeft + (idx / 11) * plotW,
+        y: padTop + plotH - (v / maxVal) * plotH,
+        v
+      }));
+
+      const linePath = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+      const areaPath = `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} L ${points[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`;
+
+      const gridLines = [0, 0.25, 0.5, 0.75, 1].map((ratio) => {
+        const y = padTop + plotH - ratio * plotH;
+        return `
+          <line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${width - padRight}" y2="${y.toFixed(1)}" stroke="#1e293b" stroke-dasharray="4 4" />
+          <text x="${padLeft - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#94a3b8" font-size="10">${formatMoney(maxVal * ratio)}</text>
+        `;
+      }).join('');
+
+      const monthLabels = MONTH_NAMES.map((name, idx) => {
+        const x = padLeft + (idx / 11) * plotW;
+        return `<text x="${x.toFixed(1)}" y="${height - 14}" text-anchor="middle" fill="#94a3b8" font-size="11">${name}</text>`;
+      }).join('');
+
+      const dots = points.map((p) => `
+        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5" fill="#10b981" stroke="#0b0f17" stroke-width="2">
+          <title>${formatMoney(p.v)}</title>
+        </circle>
+      `).join('');
+
+      svg.innerHTML = `
+        <defs>
+          <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#10b981" stop-opacity="0.35" />
+            <stop offset="100%" stop-color="#10b981" stop-opacity="0.0" />
+          </linearGradient>
+        </defs>
+        ${gridLines}
+        <path d="${areaPath}" fill="url(#areaGrad)" />
+        <path d="${linePath}" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+        ${dots}
+        ${monthLabels}
+      `;
+    }
+
+    function renderProjection() {
+      const yearsCount = Number(document.getElementById('projectionYears').value || 25);
+      const rows = computeProjection(yearsCount);
+      document.getElementById('projectionBody').innerHTML = rows.map((r) => `
+        <tr class="hover:bg-slate-900/50">
+          <td class="py-2 px-3 font-semibold text-white">${r.year}</td>
+          <td class="py-2 px-3 text-right text-emerald-300">${formatMoney(r.contribution)}</td>
+          <td class="py-2 px-3 text-right text-rose-300">${formatMoney(r.withdrawals)}</td>
+          <td class="py-2 px-3 text-right font-bold text-emerald-400">${formatMoney(r.balance)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // =========================================================================
+    // EVENTOS
+    // =========================================================================
+    document.getElementById('exportJsonBtn').addEventListener('click', exportBackupJson);
+    document.getElementById('importJsonBtn').addEventListener('click', () => {
+      document.getElementById('importFileInput').click();
+    });
+    document.getElementById('importFileInput').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (file) importBackupJson(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('monthSelector').addEventListener('change', (e) => {
+      if (!e.target.value) return;
+      state.activeMonth = e.target.value;
+      state.selectedSummaryMonth = Number(e.target.value.split('-')[1]) - 1;
+      renderAll();
+    });
+
+    document.getElementById('salaryInput').addEventListener('change', (e) => {
+      ensureMonthData(state.activeMonth).salary = Math.max(0, Number(e.target.value || 0));
+      renderAll();
+    });
+
+    document.getElementById('reserveInput').addEventListener('change', (e) => {
+      ensureMonthData(state.activeMonth).reserve = Math.max(0, Number(e.target.value || 0));
+      renderAll();
+    });
+
+    document.getElementById('extraIncomeForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const nameEl = document.getElementById('incomeDesc');
+      const amtEl = document.getElementById('incomeAmount');
+      ensureMonthData(state.activeMonth).extraIncomes.push({
+        id: String(Date.now()),
+        name: nameEl.value.trim(),
+        amount: Number(amtEl.value)
+      });
+      nameEl.value = '';
+      amtEl.value = '';
+      showToast('Ingreso extra agregado.');
+      renderAll();
+    });
+
+    window.deleteExtraIncome = function (id) {
+      const mData = ensureMonthData(state.activeMonth);
+      mData.extraIncomes = mData.extraIncomes.filter((i) => i.id !== id);
+      renderAll();
+    };
+
+    document.getElementById('expenseForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const nameEl = document.getElementById('expenseName');
+      const amtEl = document.getElementById('expenseAmount');
+      ensureMonthData(state.activeMonth).expenses.push({
+        id: String(Date.now()),
+        name: nameEl.value.trim(),
+        amount: Number(amtEl.value),
+        paid: false,
+        locked: false
+      });
+      nameEl.value = '';
+      amtEl.value = '';
+      showToast('Gasto agregado al mes.');
+      renderAll();
+    });
+
+    window.toggleExpensePaid = function (id) {
+      const exp = ensureMonthData(state.activeMonth).expenses.find((x) => x.id === id);
+      if (exp) exp.paid = !exp.paid;
+      renderAll();
+    };
+
+    window.deleteExpense = function (id) {
+      const mData = ensureMonthData(state.activeMonth);
+      mData.expenses = mData.expenses.filter((x) => x.id !== id);
+      renderAll();
+    };
+
+    document.getElementById('savingsTargetInput').addEventListener('change', (e) => {
+      ensureMonthData(state.activeMonth).savingsTarget = Math.max(0, Number(e.target.value || 0));
+      renderAll();
+    });
+
+    document.getElementById('savingsActualInput').addEventListener('change', (e) => {
+      const mData = ensureMonthData(state.activeMonth);
+      const val = Math.max(0, Number(e.target.value || 0));
+      mData.savingsActual = val;
+
+      if (val > mData.savingsTarget) {
+        mData.savingsTarget = val;
+        showToast('Meta anual ajustada al alza por tu aporte extra.');
+      } else if (val < mData.savingsTarget) {
+        const [yStr, mStr] = state.activeMonth.split('-');
+        const year = Number(yStr);
+        const monthNum = Number(mStr);
+        const deficit = mData.savingsTarget - val;
+        const remainingMonths = [];
+        for (let m = monthNum + 1; m <= 12; m++) {
+          const key = `${year}-${String(m).padStart(2, '0')}`;
+          ensureMonthData(key);
+          remainingMonths.push(key);
+        }
+        if (remainingMonths.length > 0) {
+          const share = deficit / remainingMonths.length;
+          remainingMonths.forEach((key) => {
+            state.months[key].savingsTarget = Number(state.months[key].savingsTarget || 0) + share;
+          });
+          showToast(`Faltante redistribuido en ${remainingMonths.length} meses restantes.`);
+        }
+      }
+      renderAll();
+    });
+
+    document.getElementById('savingsDepositedCheck').addEventListener('change', (e) => {
+      ensureMonthData(state.activeMonth).savingsDeposited = e.target.checked;
+      showToast(e.target.checked ? 'Ahorro marcado como depositado.' : 'Ahorro marcado como pendiente.');
+      renderAll();
+    });
+
+    document.getElementById('withdrawForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('withdrawAmount');
+      const amount = Number(input.value || 0);
+      const balance = computeTotalSavingsBalance();
+      if (amount <= 0) return;
+      if (amount > balance) {
+        showToast('El retiro supera el saldo total de ahorro disponible.', true);
+        return;
+      }
+      state.withdrawals.push({
+        id: String(Date.now()),
+        monthKey: state.activeMonth,
+        amount,
+        date: new Date().toISOString()
+      });
+      input.value = '';
+      showToast(`Retiro de ${formatMoney(amount)} descontado del ahorro.`);
+      renderAll();
+    });
+
+    window.selectSummaryMonth = function (idx) {
+      state.selectedSummaryMonth = idx;
+      renderMonthsGrid(Number(state.activeMonth.split('-')[0]));
+    };
+
+    document.getElementById('projectionYears').addEventListener('change', renderProjection);
+
+    document.getElementById('resetDemoBtn').addEventListener('click', () => {
+      localStorage.removeItem(STORAGE_KEY);
+      state = createInitialState();
+      showToast('Datos reiniciados desde el mes actual.');
+      renderAll();
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>
